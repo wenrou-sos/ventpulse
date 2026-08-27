@@ -86,6 +86,11 @@ func (r *JSONFile) Update(ctx context.Context, fn func(Tx) error) error {
 	if err := fn(tx{view{&candidate}}); err != nil {
 		return err
 	}
+	// 事务体执行期间上游可能已发出取消信号；此时不得持久化或提交候选快照，
+	// 否则重试请求会观察到本应撤销的状态。两种仓储后端在此遵守相同语义。
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	candidate.Revision++
 	if err := r.persist(candidate); err != nil {
 		return err
