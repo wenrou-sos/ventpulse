@@ -32,6 +32,10 @@ func (p ThresholdPolicy) Window(readings []Reading, recovering bool) []Reading {
 	if recovering {
 		needed = p.RecoverSamples
 	}
+	// 样本不足时返回已累积的全部读数，避免切片越界；是否据此判定由调用方负责。
+	if needed > len(readings) {
+		return append([]Reading(nil), readings...)
+	}
 	return readings[len(readings)-needed:]
 }
 
