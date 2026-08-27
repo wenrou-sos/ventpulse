@@ -41,6 +41,7 @@ func (s *Service) StartPlan(ctx context.Context, actor, key string, id domain.ID
 func (s *Service) ApplyAction(ctx context.Context, owner string, id domain.ID, key string, device domain.Device, state domain.DeviceState, gw gateway.Gateway) (*domain.Execution, error) {
 	now := s.clock.Now()
 	var result *domain.Execution
+	var gwErr error
 	err := s.repo.Update(ctx, func(tx store.Tx) error {
 		e, err := tx.ExecutionByPlan(id)
 		if err != nil {
@@ -56,18 +57,21 @@ func (s *Service) ApplyAction(ctx context.Context, owner string, id domain.ID, k
 		runCtx, cancel := context.WithTimeout(ctx, action.Timeout)
 		out, runErr := gw.Apply(runCtx, device, state, 1)
 		cancel()
-		if runErr != nil {
-			if out.Output == "" {
-				out.Output = runErr.Error()
-			}
-			runErr = nil
+		// 设备离线、通信故障或超时等网关错误必须原样上抛给调用方，同时把失败的动作状态与错误详情持久化下来。
+		// 模拟外部执行失败只改变动作状态、不删除已记录的证据，因此事务内仍提交失败状态，事务外再把原始网关错误返回给上层。
+		if runErr != nil && out.Output == "" {
+			out.Output = runErr.Error()
 		}
 		if err := e.Complete(action, owner, out.Output, runErr, now); err != nil {
 			return err
 		}
 		tx.PutExecution(*e)
 		result = e
+		gwErr = runErr
 		return nil
 	})
+	if err == nil {
+		err = gwErr
+	}
 	return result, err
 }
