@@ -67,11 +67,10 @@ func (r *JSONFile) load() error {
 }
 func (r *JSONFile) Read(ctx context.Context, fn func(View) error) error {
 	r.mu.RLock()
+	defer r.mu.RUnlock()
 	if r.closed {
-		r.mu.RUnlock()
 		return errors.New("仓储已关闭")
 	}
-	r.mu.RUnlock()
 	return fn(view{&r.s})
 }
 func (r *JSONFile) Update(ctx context.Context, fn func(Tx) error) error {

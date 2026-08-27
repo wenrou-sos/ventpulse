@@ -15,11 +15,10 @@ type Memory struct {
 func NewMemory() *Memory { return &Memory{s: NewSnapshot()} }
 func (m *Memory) Read(ctx context.Context, fn func(View) error) error {
 	m.mu.RLock()
+	defer m.mu.RUnlock()
 	if m.closed {
-		m.mu.RUnlock()
 		return errors.New("仓储已关闭")
 	}
-	m.mu.RUnlock()
 	return fn(view{&m.s})
 }
 func (m *Memory) Update(ctx context.Context, fn func(Tx) error) error {
