@@ -49,10 +49,35 @@ func NewExecution(id ID, plan Plan, now time.Time) *Execution {
 func (e Execution) Clone() Execution {
 	runs := make(map[string]*ActionRun, len(e.Runs))
 	for key, run := range e.Runs {
-		runs[key] = run
+		runs[key] = cloneActionRun(run)
 	}
 	e.Runs = runs
 	return e
+}
+
+// cloneActionRun returns a deep copy of run so that mutations performed within a
+// transaction candidate never leak back into the committed snapshot when the
+// transaction is rolled back. Runs are nested under Execution, and their fields
+// (status, attempt, error, timestamps, dependencies) are mutated in place by
+// the execution lifecycle, so sharing the pointed-to struct across snapshots
+// breaks transaction isolation.
+func cloneActionRun(run *ActionRun) *ActionRun {
+	if run == nil {
+		return nil
+	}
+	cp := *run
+	if len(run.DependsOn) > 0 {
+		cp.DependsOn = append([]string(nil), run.DependsOn...)
+	}
+	if run.StartedAt != nil {
+		started := *run.StartedAt
+		cp.StartedAt = &started
+	}
+	if run.FinishedAt != nil {
+		finished := *run.FinishedAt
+		cp.FinishedAt = &finished
+	}
+	return &cp
 }
 
 func (e *Execution) Claim(owner string, duration time.Duration, now time.Time) error {
